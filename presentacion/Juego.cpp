@@ -117,6 +117,57 @@ bool existeJugador(RegistroJugador jugadores[], int cantidad, string nombre)
     return false;
 }
 
+/// partidas guardadas en el navegador (solo la version web)
+///
+/// En la web los archivos viven en la memoria de la pagina y se pierden al cerrarla. Por
+/// eso Jugadores.dat y Partidas.dat (los unicos que cambian al jugar: el ABM no esta en la
+/// web) se copian a una carpeta /minotauro que Emscripten guarda en el almacenamiento del
+/// navegador (IndexedDB). El juego y las clases Archivo* siguen usando los mismos archivos
+/// de siempre: solo se copian al arrancar y despues de cada guardado.
+/// EM_JS declara una funcion de C++ cuyo cuerpo es JavaScript (FS es el sistema de archivos
+/// de Emscripten). syncfs(true) trae lo guardado al arrancar; syncfs(false) lo guarda.
+#ifdef __EMSCRIPTEN__
+EM_JS(void, montarGuardado, (), {
+    Module.guardadoListo = false;
+    FS.mkdir('/minotauro');
+    FS.mount(IDBFS, {}, '/minotauro');
+    FS.syncfs(true, function (error) {
+        if (error) {
+            console.warn('No se pudieron leer las partidas guardadas: ' + error);
+        }
+        ['Jugadores.dat', 'Partidas.dat'].forEach(function (nombre) {
+            if (FS.analyzePath('/minotauro/' + nombre).exists) {
+                FS.writeFile('/' + nombre, FS.readFile('/minotauro/' + nombre));
+            }
+        });
+        Module.guardadoListo = true;
+    });
+});
+
+/// 1 cuando montarGuardado termino de traer las partidas (es asincronico)
+EM_JS(int, guardadoListo, (), {
+    return Module.guardadoListo ? 1 : 0;
+});
+
+EM_JS(void, guardarEnNavegador, (), {
+    ['Jugadores.dat', 'Partidas.dat'].forEach(function (nombre) {
+        if (FS.analyzePath('/' + nombre).exists) {
+            FS.writeFile('/minotauro/' + nombre, FS.readFile('/' + nombre));
+        }
+    });
+    FS.syncfs(false, function (error) {
+        if (error) {
+            console.warn('No se pudo guardar en el navegador: ' + error);
+        }
+    });
+});
+#else
+/// en Windows los .dat ya quedan en el disco: no hay nada que copiar
+void guardarEnNavegador()
+{
+}
+#endif
+
 /// construccion
 
 /// los Menu no tienen constructor por defecto: se construyen en la lista de inicializacion
@@ -174,6 +225,8 @@ void Juego::ejecutar()
     }
 
 #ifdef __EMSCRIPTEN__
+    montarGuardado();   /// empieza a traer las partidas guardadas (vueltaNavegador lo espera)
+
     /// en el navegador no puede haber un while que no termina: la pagina se congela. Se le
     /// pide que llame a vueltaNavegador una vez por cuadro (0: al ritmo del monitor). El 1
     /// final hace que ejecutar() no siga de largo, asi el Juego de main sigue vivo.
@@ -191,6 +244,12 @@ void Juego::ejecutar()
 #ifdef __EMSCRIPTEN__
 void Juego::vueltaNavegador(void *juego)
 {
+    /// mientras no llegaron las partidas guardadas no se juega: si se creara un jugador
+    /// antes, la copia que llega despues lo pisaria. Tarda unos milisegundos.
+    if(!guardadoListo()){
+        return;
+    }
+
     /// el navegador solo sabe guardar un puntero sin tipo: es el this que se le paso
     Juego *esteJuego = (Juego *)juego;
     if(!esteJuego->darVuelta()){
@@ -599,6 +658,8 @@ void Juego::crearJugador()
         return;
     }
 
+    guardarEnNavegador();   /// en Windows no hace nada
+
     _posicionJugador = archivo.getCantidadRegistros() - 1;   /// se agrego al final
     _jugador = nuevo;
     _pantalla.terminarTexto();
@@ -906,6 +967,7 @@ void Juego::terminarPartida(ResultadoPartida resultado)
 
     _esMejorPuntaje = _puntaje > _jugador.getMejorPuntaje();
     _guardadoOk = guardarPartida();
+    guardarEnNavegador();   /// en Windows no hace nada
 
     liberarPartida();
     _respondiendoAcertijo = false;

@@ -13,7 +13,9 @@
 #
 # El codigo es el mismo que en Windows: lo distinto de la web esta en presentacion/, con
 # #ifdef __EMSCRIPTEN__. SDL 2, SDL_image y SDL_ttf los trae Emscripten ("ports"): la carpeta
-# SDL2/ del repo es solo para Windows.
+# SDL2/ del repo es solo para Windows. -lidbfs.js suma IDBFS, con el que Juego.cpp guarda
+# Jugadores.dat y Partidas.dat en el navegador (IndexedDB). Va entre comillas: PowerShell parte
+# en dos un argumento que empieza con - y tiene un punto.
 param(
     [string]$Emsdk = $env:EMSDK
 )
@@ -43,7 +45,7 @@ try {
 
     & em++ -std=c++17 -O2 -Wall -Wextra -Idominio -Ipersistencia -Ipresentacion $fuentes `
         -sUSE_SDL=2 -sUSE_SDL_IMAGE=2 -sSDL2_IMAGE_FORMATS=png -sUSE_SDL_TTF=2 `
-        -sALLOW_MEMORY_GROWTH=1 `
+        -sALLOW_MEMORY_GROWTH=1 "-lidbfs.js" `
         --preload-file "images@/images" --preload-file "fuentes@/fuentes" $datos `
         --shell-file "web\index.html" -o "web\salida\index.html"
 
