@@ -10,7 +10,32 @@
 #include "ArchivoNiveles.h"
 #include "MenuAdministracion.h"
 
+/// __EMSCRIPTEN__ lo define el compilador de la version web (em++): ahi el juego corre en
+/// el navegador. Con g++ no esta definido y todo queda como en Windows.
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+
 using namespace std;
+
+/// opciones del menu principal (desde 1). En el navegador no hay consola para el ABM ni
+/// ventana que cerrar: quedan Jugar, Ranking y Creditos, y las otras dos no existen.
+const int NO_EXISTE = -1;   /// Menu::setOpcion ignora un indice fuera de rango
+#ifdef __EMSCRIPTEN__
+const int CANTIDAD_OPCIONES_MENU = 3;
+const int OPCION_JUGAR = 1;
+const int OPCION_ADMINISTRAR = NO_EXISTE;
+const int OPCION_RANKING = 2;
+const int OPCION_CREDITOS = 3;
+const int OPCION_SALIR = NO_EXISTE;
+#else
+const int CANTIDAD_OPCIONES_MENU = 5;
+const int OPCION_JUGAR = 1;
+const int OPCION_ADMINISTRAR = 2;
+const int OPCION_RANKING = 3;
+const int OPCION_CREDITOS = 4;
+const int OPCION_SALIR = 5;
+#endif
 
 /// ventana: el laberinto (13 x 19 celdas de 32 px) arriba y el HUD abajo
 const int ANCHO_VENTANA = 640;
@@ -95,13 +120,14 @@ bool existeJugador(RegistroJugador jugadores[], int cantidad, string nombre)
 /// construccion
 
 /// los Menu no tienen constructor por defecto: se construyen en la lista de inicializacion
-Juego::Juego() : _menuPrincipal(5), _menuPausa(2), _menuAcertijo(3)
+Juego::Juego() : _menuPrincipal(CANTIDAD_OPCIONES_MENU), _menuPausa(2), _menuAcertijo(3)
 {
-    _menuPrincipal.setOpcion(1, "Jugar");
-    _menuPrincipal.setOpcion(2, "Administrar");
-    _menuPrincipal.setOpcion(3, "Ranking");
-    _menuPrincipal.setOpcion(4, "Creditos");
-    _menuPrincipal.setOpcion(5, "Salir");
+    /// en el navegador ADMINISTRAR y SALIR valen NO_EXISTE y setOpcion no hace nada
+    _menuPrincipal.setOpcion(OPCION_JUGAR, "Jugar");
+    _menuPrincipal.setOpcion(OPCION_ADMINISTRAR, "Administrar");
+    _menuPrincipal.setOpcion(OPCION_RANKING, "Ranking");
+    _menuPrincipal.setOpcion(OPCION_CREDITOS, "Creditos");
+    _menuPrincipal.setOpcion(OPCION_SALIR, "Salir");
 
     _menuPausa.setOpcion(1, "Continuar");
     _menuPausa.setOpcion(2, "Abandonar partida");
@@ -147,13 +173,31 @@ void Juego::ejecutar()
         return;
     }
 
+#ifdef __EMSCRIPTEN__
+    /// en el navegador no puede haber un while que no termina: la pagina se congela. Se le
+    /// pide que llame a vueltaNavegador una vez por cuadro (0: al ritmo del monitor). El 1
+    /// final hace que ejecutar() no siga de largo, asi el Juego de main sigue vivo.
+    emscripten_set_main_loop_arg(vueltaNavegador, this, 0, 1);
+#else
     /// el bucle del juego: una vuelta por cuadro hasta que se pida salir.
     /// presentar() espera el refresco del monitor, asi que da unas 60 vueltas por segundo.
     bool seguir = true;
     while(seguir){
         seguir = darVuelta();
     }
+#endif
 }
+
+#ifdef __EMSCRIPTEN__
+void Juego::vueltaNavegador(void *juego)
+{
+    /// el navegador solo sabe guardar un puntero sin tipo: es el this que se le paso
+    Juego *esteJuego = (Juego *)juego;
+    if(!esteJuego->darVuelta()){
+        emscripten_cancel_main_loop();   /// no deberia pasar: en la web no hay "Salir"
+    }
+}
+#endif
 
 bool Juego::darVuelta()
 {
@@ -252,34 +296,39 @@ void Juego::procesarTecla(Tecla tecla)
 
 void Juego::procesarMenu(Tecla tecla)
 {
+    /// Esc sale del juego, salvo en el navegador (ahi no hay opcion Salir)
     if(tecla == Tecla::CANCELAR){
-        _salir = true;
+        if(OPCION_SALIR != NO_EXISTE){
+            _salir = true;
+        }
         return;
     }
 
+    /// if encadenados y no switch: en la web dos opciones valen lo mismo (NO_EXISTE) y un
+    /// switch no puede tener dos case iguales. 0 = se movio la seleccion, no se eligio nada.
     int opcion = _menuPrincipal.procesarTecla(tecla);
-    switch(opcion){
-        case 1:
-            _aviso = "";
-            if(abrirPerfil()){
-                _estado = EstadoJuego::PERFIL;
-            }
-            break;
-        case 2:
-            administrar();
-            break;
-        case 3:
-            cargarRanking();   /// una sola vez al entrar, no en cada dibujo
-            _estado = EstadoJuego::RANKING;
-            break;
-        case 4:
-            _estado = EstadoJuego::CREDITOS;
-            break;
-        case 5:
-            _salir = true;
-            break;
-        default:
-            break;   /// 0: se movio la seleccion, no se eligio nada
+    if(opcion == 0){
+        return;
+    }
+
+    if(opcion == OPCION_JUGAR){
+        _aviso = "";
+        if(abrirPerfil()){
+            _estado = EstadoJuego::PERFIL;
+        }
+    }
+    else if(opcion == OPCION_ADMINISTRAR){
+        administrar();
+    }
+    else if(opcion == OPCION_RANKING){
+        cargarRanking();   /// una sola vez al entrar, no en cada dibujo
+        _estado = EstadoJuego::RANKING;
+    }
+    else if(opcion == OPCION_CREDITOS){
+        _estado = EstadoJuego::CREDITOS;
+    }
+    else if(opcion == OPCION_SALIR){
+        _salir = true;
     }
 }
 
@@ -951,7 +1000,12 @@ void Juego::dibujarMenu()
     if(!_aviso.empty()){
         dibujarCentrado(_fuente, _aviso, 420, 230, 90, 80);
     }
-    dibujarCentrado(_fuente, "Flechas: elegir   Enter: aceptar   Esc: salir", 520, 120, 110, 100);
+    if(OPCION_SALIR != NO_EXISTE){
+        dibujarCentrado(_fuente, "Flechas: elegir   Enter: aceptar   Esc: salir", 520, 120, 110, 100);
+    }
+    else{
+        dibujarCentrado(_fuente, "Flechas: elegir   Enter: aceptar", 520, 120, 110, 100);
+    }
 }
 
 void Juego::dibujarPerfil()

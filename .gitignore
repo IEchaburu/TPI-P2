@@ -7,6 +7,9 @@ obj/
 # Ejecutables sueltos
 *.exe
 
+# Version web compilada (web/compilar-web.ps1): se publica aparte, no va en el codigo
+web/salida/
+
 # Datos que genera el juego al jugar (los .dat de contenido si se suben)
 Jugadores.dat
 Partidas.dat

@@ -37,6 +37,12 @@ private:
     /// Devuelve false cuando hay que salir del juego.
     bool darVuelta();
 
+#ifdef __EMSCRIPTEN__
+    /// version web: el navegador la llama una vez por cuadro con el Juego como void*.
+    /// Es static porque el navegador necesita una funcion comun, no un metodo.
+    static void vueltaNavegador(void *juego);
+#endif
+
     /// teclas: una funcion por estado
     void procesarTecla(Tecla tecla);
     void procesarMenu(Tecla tecla);
