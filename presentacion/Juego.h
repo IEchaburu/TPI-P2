@@ -26,7 +26,7 @@ class Juego
 {
 public:
     Juego();
-    ~Juego();     /// libera la partida si quedo una a medias
+    ~Juego();     /// libera la partida y la lista de jugadores si quedaron a medias
 
     void ejecutar();
 
@@ -36,6 +36,8 @@ private:
     /// teclas: una funcion por estado
     void procesarTecla(Tecla tecla);
     void procesarMenu(Tecla tecla);
+    void procesarPerfil(Tecla tecla);
+    void procesarNombreNuevo(Tecla tecla);
     void procesarJugando(Tecla tecla);
     void procesarAcertijo(Tecla tecla);
     void procesarPausa(Tecla tecla);
@@ -47,8 +49,13 @@ private:
     /// de cada jugador, de Jugadores.dat). Se llama al entrar al ranking, no en cada dibujo.
     void cargarRanking();
 
+    /// perfil: la lista de jugadores se lee de Jugadores.dat al entrar y se libera al salir
+    bool abrirPerfil();
+    void crearJugador();                      /// valida el nombre escrito y lo da de alta
+    void liberarPerfil();
+
     /// partida
-    bool elegirPerfil();                      /// por consola, con la ventana oculta
+    void comenzarPartida();                   /// con el _jugador ya elegido
     bool iniciarPartida();
     bool buscarPiso(int pisoAnterior, RegistroNivel &receta);   /// el siguiente de Niveles.dat
     bool prepararPiso(RegistroNivel receta);
@@ -66,7 +73,9 @@ private:
     /// dibujo: una funcion por pantalla
     void dibujar();
     void dibujarMenu();
-    void dibujarPartida();                    /// laberinto + enemigos + Teseo + HUD
+    void dibujarPerfil();
+    void dibujarNombreNuevo();
+    void dibujarPartida();                   /// laberinto + enemigos + Teseo + HUD
     void dibujarLaberinto();
     void dibujarEntidades();
     void dibujarHud();
@@ -99,7 +108,15 @@ private:
     Combate _combate;
     EstadoJuego _estado;
     bool _salir;
-    std::string _aviso;                            /// un error para mostrar en el menu
+    std::string _aviso;                            /// un error para mostrar en el menu o el perfil
+
+    /// la lista de jugadores (abrirPerfil): memoria dinamica mientras dura la eleccion
+    RegistroJugador *_jugadores;                   /// todos los de Jugadores.dat, con los eliminados
+    int _cantidadJugadores;
+    int *_posicionesPerfil;                        /// para cada opcion del menu, su posicion en el archivo
+    Menu *_menuPerfil;                             /// un jugador por opcion y al final "Crear jugador nuevo"
+    int _cantidadActivos;                          /// jugadores en el menu (sin los eliminados)
+    std::string _nombreNuevo;                      /// lo que se lleva escrito
 
     /// la partida en curso
     RegistroJugador _jugador;

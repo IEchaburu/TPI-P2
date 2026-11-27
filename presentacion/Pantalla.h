@@ -28,6 +28,12 @@ public:
     /// la siguiente tecla pendiente, o NINGUNA si no hay mas eventos
     Tecla leerTecla();
 
+    /// mientras se escribe un texto (el nombre de un jugador), leerTecla tambien devuelve
+    /// CARACTER por cada caracter escrito. Fuera de eso las letras se ignoran.
+    void empezarTexto();
+    void terminarTexto();
+    char getCaracter();           /// el del ultimo CARACTER (sin validar: eso es del Validador)
+
     int getAncho();
     int getAlto();
 
@@ -42,5 +48,6 @@ private:
     int _ancho;
     int _alto;
     bool _iniciada;
+    char _caracter;
     std::string _errorMessage;
 };

@@ -52,6 +52,8 @@ enum class ResultadoPartida
 enum class EstadoJuego
 {
     MENU,
+    PERFIL,         /// la lista de jugadores, antes de empezar
+    NOMBRE_NUEVO,   /// escribiendo el nombre de un jugador nuevo
     JUGANDO,
     PAUSA,
     ADMINISTRACION,
@@ -79,5 +81,7 @@ enum class Tecla
     DERECHA,
     ACEPTAR,    /// Enter
     CANCELAR,   /// Escape
+    BORRAR,     /// Backspace
+    CARACTER,   /// se escribio un caracter (solo mientras se escribe un texto): Pantalla::getCaracter
     CERRAR      /// se cerro la ventana
 };

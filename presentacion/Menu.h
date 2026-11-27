@@ -22,8 +22,14 @@ public:
     /// mientras no se elija nada devuelve 0.
     int procesarTecla(Tecla tecla);
 
+    int getSeleccionada();   /// la marcada ahora (desde 1), aunque todavia no se haya elegido
+
     /// cada opcion centrada en la ventana, una debajo de la otra desde y
     void dibujar(Pantalla &pantalla, Fuente &fuente, int y, int altoLinea);
+
+    /// igual, pero si hay mas de cantidadVisible opciones se muestran solo esas, siempre con
+    /// la seleccionada adentro, y "..." arriba o abajo donde hay mas (la lista de jugadores)
+    void dibujar(Pantalla &pantalla, Fuente &fuente, int y, int altoLinea, int cantidadVisible);
 
 private:
     std::string *_vOpciones;

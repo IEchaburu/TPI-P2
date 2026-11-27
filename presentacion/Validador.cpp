@@ -8,6 +8,25 @@ const int MAXIMO_DIGITOS = 9;   /// asi el numero siempre entra en un int
 /// Todas las lecturas son con getline (una linea entera): si se mezcla con cin >> queda
 /// un Enter colgado en el buffer y la siguiente lectura sale vacia.
 
+bool Validador::esCaracterComun(char caracter)
+{
+    /// char es con signo: los bytes > 127 (tildes y enie en UTF-8) quedan negativos
+    return caracter >= 32 && caracter <= 126;
+}
+
+std::string Validador::recortarEspacios(std::string texto)
+{
+    int inicio = 0;
+    int fin = (int)texto.size() - 1;
+    while(inicio <= fin && texto[inicio] == ' '){
+        inicio++;
+    }
+    while(fin >= inicio && texto[fin] == ' '){
+        fin--;
+    }
+    return texto.substr(inicio, fin - inicio + 1);
+}
+
 int Validador::pedirEntero(std::string mensaje, int minimo, int maximo)
 {
     while(true){
@@ -73,16 +92,7 @@ std::string Validador::pedirTexto(std::string mensaje, int longitudMaxima)
             return "";
         }
 
-        /// sin espacios al principio ni al final
-        int inicio = 0;
-        int fin = (int)linea.size() - 1;
-        while(inicio <= fin && linea[inicio] == ' '){
-            inicio++;
-        }
-        while(fin >= inicio && linea[fin] == ' '){
-            fin--;
-        }
-        string texto = linea.substr(inicio, fin - inicio + 1);
+        string texto = recortarEspacios(linea);
 
         if(texto.empty()){
             cout << "No puede quedar vacio." << endl;
@@ -93,11 +103,9 @@ std::string Validador::pedirTexto(std::string mensaje, int longitudMaxima)
             continue;
         }
 
-        /// solo caracteres comunes: la consola de Windows no manda las tildes ni la enie
-        /// en UTF-8, y la fuente del juego las dibujaria mal
         bool sonComunes = true;
         for(int i = 0; i < (int)texto.size(); i++){
-            if(texto[i] < 32 || texto[i] > 126){
+            if(!esCaracterComun(texto[i])){
                 sonComunes = false;
             }
         }

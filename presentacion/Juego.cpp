@@ -108,6 +108,11 @@ Juego::Juego() : _menuPrincipal(5), _menuPausa(2), _menuAcertijo(3)
 
     _estado = EstadoJuego::MENU;
     _salir = false;
+    _jugadores = nullptr;
+    _cantidadJugadores = 0;
+    _posicionesPerfil = nullptr;
+    _menuPerfil = nullptr;
+    _cantidadActivos = 0;
     _posicionJugador = -1;
     _teseo = nullptr;
     _nivel = nullptr;
@@ -126,6 +131,7 @@ Juego::Juego() : _menuPrincipal(5), _menuPausa(2), _menuAcertijo(3)
 
 Juego::~Juego()
 {
+    liberarPerfil();   /// si se cerro la ventana con la lista de jugadores abierta
     liberarPartida();
 }
 
@@ -209,6 +215,12 @@ void Juego::procesarTecla(Tecla tecla)
         case EstadoJuego::ADMINISTRACION:   /// solo dura lo que tarda el ABM en la consola
             procesarMenu(tecla);
             break;
+        case EstadoJuego::PERFIL:
+            procesarPerfil(tecla);
+            break;
+        case EstadoJuego::NOMBRE_NUEVO:
+            procesarNombreNuevo(tecla);
+            break;
         case EstadoJuego::JUGANDO:
             if(_respondiendoAcertijo){
                 procesarAcertijo(tecla);
@@ -239,11 +251,8 @@ void Juego::procesarMenu(Tecla tecla)
     switch(opcion){
         case 1:
             _aviso = "";
-            if(elegirPerfil() && iniciarPartida()){
-                _estado = EstadoJuego::JUGANDO;
-                if(esPisoJefeSinJefe()){
-                    terminarPartida(ResultadoPartida::VICTORIA);
-                }
+            if(abrirPerfil()){
+                _estado = EstadoJuego::PERFIL;
             }
             break;
         case 2:
@@ -261,6 +270,72 @@ void Juego::procesarMenu(Tecla tecla)
             break;
         default:
             break;   /// 0: se movio la seleccion, no se eligio nada
+    }
+}
+
+void Juego::procesarPerfil(Tecla tecla)
+{
+    if(tecla == Tecla::CANCELAR){
+        liberarPerfil();
+        _aviso = "";
+        _estado = EstadoJuego::MENU;
+        return;
+    }
+
+    int opcion = _menuPerfil->procesarTecla(tecla);
+    if(opcion == 0){
+        return;
+    }
+
+    _aviso = "";
+    if(opcion == _cantidadActivos + 1){
+        /// la ultima opcion: a escribir el nombre
+        _nombreNuevo = "";
+        _pantalla.empezarTexto();
+        _estado = EstadoJuego::NOMBRE_NUEVO;
+        return;
+    }
+
+    /// un jugador que ya existe
+    _posicionJugador = _posicionesPerfil[opcion - 1];
+    _jugador = _jugadores[_posicionJugador];
+    liberarPerfil();
+    comenzarPartida();
+}
+
+void Juego::procesarNombreNuevo(Tecla tecla)
+{
+    switch(tecla){
+        case Tecla::CANCELAR:
+            /// vuelve a la lista sin crear a nadie
+            _pantalla.terminarTexto();
+            _aviso = "";
+            _estado = EstadoJuego::PERFIL;
+            break;
+        case Tecla::BORRAR:
+            if(!_nombreNuevo.empty()){
+                _nombreNuevo.pop_back();
+            }
+            _aviso = "";
+            break;
+        case Tecla::CARACTER:
+            /// se valida letra por letra: lo que no vale ni siquiera se escribe
+            if(!_validador.esCaracterComun(_pantalla.getCaracter())){
+                _aviso = "Sin tildes ni enie: letras comunes, numeros y signos";
+            }
+            else if((int)_nombreNuevo.size() >= LARGO_NOMBRE_JUGADOR){
+                _aviso = "Puede tener como mucho " + to_string(LARGO_NOMBRE_JUGADOR) + " caracteres";
+            }
+            else{
+                _nombreNuevo += _pantalla.getCaracter();
+                _aviso = "";
+            }
+            break;
+        case Tecla::ACEPTAR:
+            crearJugador();
+            break;
+        default:
+            break;   /// las flechas no hacen nada mientras se escribe
     }
 }
 
@@ -399,89 +474,102 @@ void Juego::cargarRanking()
 
 ///  partida
 
-bool Juego::elegirPerfil()
+bool Juego::abrirPerfil()
 {
-    /// el nombre se escribe en la consola: mientras tanto la ventana no se ve
-    _pantalla.ocultar();
+    liberarPerfil();   /// por las dudas: nunca dos listas a la vez
 
     ArchivoJugadores archivo;
-    int cantidad = archivo.getCantidadRegistros();
-    RegistroJugador *jugadores = nullptr;
-    int *posiciones = nullptr;   /// para cada numero de la lista, su posicion en el archivo
+    _cantidadJugadores = archivo.getCantidadRegistros();
 
-    if(cantidad > 0){
-        jugadores = new RegistroJugador[cantidad];
-        posiciones = new int[cantidad];
-        if(jugadores == nullptr || posiciones == nullptr){
-            delete [] jugadores;
-            delete [] posiciones;
-            _pantalla.mostrar();
+    if(_cantidadJugadores > 0){
+        _jugadores = new RegistroJugador[_cantidadJugadores];
+        _posicionesPerfil = new int[_cantidadJugadores];
+        if(_jugadores == nullptr || _posicionesPerfil == nullptr){
+            liberarPerfil();
             _aviso = "No hay memoria para leer los jugadores";
             return false;
         }
-        if(archivo.leerTodos(jugadores, cantidad) != ArchivoError::OK){
-            cout << archivo.getLastError() << endl;
-            cantidad = 0;
+        if(archivo.leerTodos(_jugadores, _cantidadJugadores) != ArchivoError::OK){
+            liberarPerfil();
+            _aviso = "No se pudo leer Jugadores.dat";
+            return false;
         }
     }
 
-    cout << endl << "========== ELEGIR JUGADOR ==========" << endl;
-    int activos = 0;
-    for(int i = 0; i < cantidad; i++){
-        if(!jugadores[i].getEliminado()){
-            posiciones[activos] = i;
-            activos++;
-            cout << activos << ". " << jugadores[i].getNombre()
-                 << "  (partidas: " << jugadores[i].getPartidasJugadas()
-                 << ", mejor puntaje: " << jugadores[i].getMejorPuntaje() << ")" << endl;
-        }
-    }
-    if(activos == 0){
-        cout << "Todavia no hay jugadores." << endl;
-    }
-    cout << activos + 1 << ". Crear un jugador nuevo" << endl;
-    cout << "0. Volver al menu" << endl;
-
-    int opcion = _validador.pedirEntero("Opcion: ", 0, activos + 1);
-    bool elegido = false;
-
-    if(opcion >= 1 && opcion <= activos){
-        _posicionJugador = posiciones[opcion - 1];
-        _jugador = jugadores[_posicionJugador];
-        elegido = true;
-    }
-    else if(opcion == activos + 1){
-        string nombre = _validador.pedirTexto("Nombre (hasta 19 letras): ", LARGO_NOMBRE_JUGADOR);
-        while(!nombre.empty() && existeJugador(jugadores, cantidad, nombre)){
-            cout << "Ya hay un jugador con ese nombre." << endl;
-            nombre = _validador.pedirTexto("Nombre (hasta 19 letras): ", LARGO_NOMBRE_JUGADOR);
-        }
-
-        /// vacio solo si se cerro la entrada: se vuelve al menu
-        if(!nombre.empty()){
-            RegistroJugador nuevo;
-            nuevo.setIdJugador(archivo.getNewID());
-            nuevo.setNombre(nombre);
-
-            if(archivo.guardar(nuevo) == ArchivoError::OK){
-                _posicionJugador = archivo.getCantidadRegistros() - 1;   /// se agrego al final
-                _jugador = nuevo;
-                elegido = true;
-            }
-            else{
-                cout << archivo.getLastError() << endl;
-            }
+    /// borrado logico: los eliminados no entran en el menu
+    _cantidadActivos = 0;
+    for(int i = 0; i < _cantidadJugadores; i++){
+        if(!_jugadores[i].getEliminado()){
+            _posicionesPerfil[_cantidadActivos] = i;
+            _cantidadActivos++;
         }
     }
 
-    delete [] jugadores;
-    delete [] posiciones;
-
-    if(elegido){
-        cout << "Jugador: " << _jugador.getNombre() << ". Volve a la ventana del juego." << endl;
+    /// el menu se arma ahora porque recien ahora se sabe cuantas opciones tiene
+    _menuPerfil = new Menu(_cantidadActivos + 1);
+    if(_menuPerfil == nullptr){
+        liberarPerfil();
+        _aviso = "No hay memoria para la lista de jugadores";
+        return false;
     }
-    _pantalla.mostrar();
-    return elegido;
+    for(int i = 0; i < _cantidadActivos; i++){
+        _menuPerfil->setOpcion(i + 1, _jugadores[_posicionesPerfil[i]].getNombre());
+    }
+    _menuPerfil->setOpcion(_cantidadActivos + 1, "Crear jugador nuevo");
+    return true;
+}
+
+void Juego::crearJugador()
+{
+    string nombre = _validador.recortarEspacios(_nombreNuevo);
+    if(nombre.empty()){
+        _aviso = "El nombre no puede quedar vacio";
+        return;
+    }
+    if(existeJugador(_jugadores, _cantidadJugadores, nombre)){
+        _aviso = "Ya hay un jugador con ese nombre";
+        return;
+    }
+
+    ArchivoJugadores archivo;
+    RegistroJugador nuevo;
+    nuevo.setIdJugador(archivo.getNewID());
+    nuevo.setNombre(nombre);
+    if(archivo.guardar(nuevo) != ArchivoError::OK){
+        _aviso = archivo.getLastError();
+        return;
+    }
+
+    _posicionJugador = archivo.getCantidadRegistros() - 1;   /// se agrego al final
+    _jugador = nuevo;
+    _pantalla.terminarTexto();
+    liberarPerfil();
+    comenzarPartida();
+}
+
+void Juego::liberarPerfil()
+{
+    /// delete de nullptr no hace nada: se puede llamar aunque no haya lista
+    delete [] _jugadores;
+    _jugadores = nullptr;
+    delete [] _posicionesPerfil;
+    _posicionesPerfil = nullptr;
+    delete _menuPerfil;
+    _menuPerfil = nullptr;
+    _cantidadJugadores = 0;
+    _cantidadActivos = 0;
+}
+
+void Juego::comenzarPartida()
+{
+    if(!iniciarPartida()){
+        _estado = EstadoJuego::MENU;   /// iniciarPartida dejo el motivo en _aviso
+        return;
+    }
+    _estado = EstadoJuego::JUGANDO;
+    if(esPisoJefeSinJefe()){
+        terminarPartida(ResultadoPartida::VICTORIA);
+    }
 }
 
 bool Juego::iniciarPartida()
@@ -811,6 +899,12 @@ void Juego::dibujar()
         case EstadoJuego::ADMINISTRACION:   /// la ventana esta oculta mientras dura el ABM
             dibujarMenu();
             break;
+        case EstadoJuego::PERFIL:
+            dibujarPerfil();
+            break;
+        case EstadoJuego::NOMBRE_NUEVO:
+            dibujarNombreNuevo();
+            break;
         case EstadoJuego::JUGANDO:
             dibujarPartida();
             if(_respondiendoAcertijo){
@@ -848,6 +942,56 @@ void Juego::dibujarMenu()
         dibujarCentrado(_fuente, _aviso, 420, 230, 90, 80);
     }
     dibujarCentrado(_fuente, "Flechas: elegir   Enter: aceptar   Esc: salir", 520, 120, 110, 100);
+}
+
+void Juego::dibujarPerfil()
+{
+    const int MENU_Y = 130;
+    const int ALTO_OPCION = 30;
+    const int OPCIONES_VISIBLES = 9;   /// las demas se ven al bajar con las flechas
+
+    dibujarCentrado(_fuenteGrande, "ELEGIR JUGADOR", 50, 240, 200, 90);
+    if(_cantidadActivos == 0){
+        dibujarCentrado(_fuente, "Todavia no hay jugadores", 80, 220, 210, 200);
+    }
+
+    _menuPerfil->dibujar(_pantalla, _fuenteGrande, MENU_Y, ALTO_OPCION, OPCIONES_VISIBLES);
+
+    /// los datos del jugador marcado (la ultima opcion es "Crear jugador nuevo")
+    int seleccionada = _menuPerfil->getSeleccionada();
+    if(seleccionada <= _cantidadActivos){
+        RegistroJugador &jugador = _jugadores[_posicionesPerfil[seleccionada - 1]];
+        dibujarCentrado(_fuente, "Partidas: " + to_string(jugador.getPartidasJugadas())
+                        + "   Mejor puntaje: " + to_string(jugador.getMejorPuntaje())
+                        + "   Piso maximo: " + to_string(jugador.getNivelMaximoAlcanzado()),
+                        450, 220, 210, 200);
+    }
+
+    if(!_aviso.empty()){
+        dibujarCentrado(_fuente, _aviso, 480, 230, 90, 80);
+    }
+    dibujarCentrado(_fuente, "Flechas: elegir   Enter: jugar   Esc: volver", 520, 120, 110, 100);
+}
+
+void Juego::dibujarNombreNuevo()
+{
+    const int ANCHO_CAJA = 360;   /// entran los 19 caracteres con la fuente grande (16 px)
+    const int ALTO_CAJA = 48;
+    const int CAJA_X = (ANCHO_VENTANA - ANCHO_CAJA) / 2;
+    const int CAJA_Y = 200;
+
+    dibujarCentrado(_fuenteGrande, "JUGADOR NUEVO", 110, 240, 200, 90);
+    dibujarCentrado(_fuente, "Escribi tu nombre (hasta " + to_string(LARGO_NOMBRE_JUGADOR) + " caracteres)",
+                    160, 220, 210, 200);
+
+    /// el nombre con un guion bajo de cursor al final
+    dibujarRecuadro(CAJA_X, CAJA_Y, ANCHO_CAJA, ALTO_CAJA);
+    _fuenteGrande.dibujar(_pantalla, _nombreNuevo + "_", CAJA_X + 16, CAJA_Y + 16, 240, 235, 220);
+
+    if(!_aviso.empty()){
+        dibujarCentrado(_fuente, _aviso, 280, 230, 90, 80);
+    }
+    dibujarCentrado(_fuente, "Enter: crear y jugar   Borrar: corregir   Esc: volver", 520, 120, 110, 100);
 }
 
 void Juego::dibujarPartida()

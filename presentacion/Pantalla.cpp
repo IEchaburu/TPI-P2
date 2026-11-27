@@ -12,6 +12,7 @@ Pantalla::Pantalla()
     _ancho = 0;
     _alto = 0;
     _iniciada = false;
+    _caracter = '\0';
 }
 
 Pantalla::~Pantalla()
@@ -55,6 +56,9 @@ bool Pantalla::iniciar(std::string titulo, int ancho, int alto)
         cerrar();
         return false;
     }
+
+    /// SDL arranca con la escritura de texto activada: se apaga hasta que haga falta
+    SDL_StopTextInput();
 
     _ancho = ancho;
     _alto = alto;
@@ -128,18 +132,38 @@ Tecla Pantalla::leerTecla()
         }
         if(evento.type == SDL_KEYDOWN){
             switch(evento.key.keysym.sym){
-                case SDLK_UP:     return Tecla::ARRIBA;
-                case SDLK_DOWN:   return Tecla::ABAJO;
-                case SDLK_LEFT:   return Tecla::IZQUIERDA;
-                case SDLK_RIGHT:  return Tecla::DERECHA;
-                case SDLK_RETURN: return Tecla::ACEPTAR;
-                case SDLK_ESCAPE: return Tecla::CANCELAR;
+                case SDLK_UP:        return Tecla::ARRIBA;
+                case SDLK_DOWN:      return Tecla::ABAJO;
+                case SDLK_LEFT:      return Tecla::IZQUIERDA;
+                case SDLK_RIGHT:     return Tecla::DERECHA;
+                case SDLK_RETURN:    return Tecla::ACEPTAR;
+                case SDLK_ESCAPE:    return Tecla::CANCELAR;
+                case SDLK_BACKSPACE: return Tecla::BORRAR;
                 default: break;   /// otra tecla: se ignora y se sigue leyendo
             }
+        }
+        /// solo llega entre empezarTexto y terminarTexto. Viene en UTF-8: una letra comun es un
+        /// byte, y una con tilde o la enie son dos que empiezan con un byte > 127, que el
+        /// Validador rechaza. Por eso alcanza con el primero.
+        if(evento.type == SDL_TEXTINPUT){
+            _caracter = evento.text.text[0];
+            return Tecla::CARACTER;
         }
     }
     return Tecla::NINGUNA;
 }
+
+void Pantalla::empezarTexto()
+{
+    SDL_StartTextInput();
+}
+
+void Pantalla::terminarTexto()
+{
+    SDL_StopTextInput();
+}
+
+char Pantalla::getCaracter(){ return _caracter; }
 
 int Pantalla::getAncho(){ return _ancho; }
 int Pantalla::getAlto(){ return _alto; }
