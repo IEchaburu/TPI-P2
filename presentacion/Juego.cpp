@@ -147,21 +147,31 @@ void Juego::ejecutar()
         return;
     }
 
-    /// el bucle del juego: primero todas las teclas pendientes, despues un dibujo.
+    /// el bucle del juego: una vuelta por cuadro hasta que se pida salir.
     /// presentar() espera el refresco del monitor, asi que da unas 60 vueltas por segundo.
-    while(!_salir){
-        Tecla tecla = _pantalla.leerTecla();
-        while(tecla != Tecla::NINGUNA && !_salir){
-            procesarTecla(tecla);
-            tecla = _pantalla.leerTecla();
-        }
-
-        if(!_salir){
-            _pantalla.limpiar();
-            dibujar();
-            _pantalla.presentar();
-        }
+    bool seguir = true;
+    while(seguir){
+        seguir = darVuelta();
     }
+}
+
+bool Juego::darVuelta()
+{
+    /// primero todas las teclas pendientes, despues un dibujo
+    Tecla tecla = _pantalla.leerTecla();
+    while(tecla != Tecla::NINGUNA && !_salir){
+        procesarTecla(tecla);
+        tecla = _pantalla.leerTecla();
+    }
+
+    if(_salir){
+        return false;
+    }
+
+    _pantalla.limpiar();
+    dibujar();
+    _pantalla.presentar();
+    return true;
 }
 
 bool Juego::cargarGraficos()

@@ -33,6 +33,10 @@ public:
 private:
     bool cargarGraficos();
 
+    /// una vuelta del bucle: todas las teclas pendientes y un dibujo.
+    /// Devuelve false cuando hay que salir del juego.
+    bool darVuelta();
+
     /// teclas: una funcion por estado
     void procesarTecla(Tecla tecla);
     void procesarMenu(Tecla tecla);
